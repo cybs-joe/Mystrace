@@ -25,17 +25,27 @@ int main(int argc , char* argv[]){
             else {
                 int status;
                 waitpid(pid, &status ,  0);
-                if (WIFSTOPPED(status)) {
-                    cout << "stopped by " << WSTOPSIG(status) << endl;
-                    ptrace(PTRACE_CONT , pid , nullptr , nullptr);
+                if (!WIFSTOPPED(status)) {
+                    if (WIFEXITED(status)) {
+                        cout << "exited with " << WEXITSTATUS(status) << endl;
+                        return 0;
+                    }
                 }
-                waitpid(pid, &status , 0);
-                if (WIFEXITED(status)) {
-                    cout << "exited with " << WEXITSTATUS(status) << endl;
+                while (true) {
+                    ptrace(PTRACE_SYSCALL , pid , nullptr , nullptr);
+                    waitpid(pid, &status, 0);
+                
+                    if (WIFEXITED(status)) {
+                        cout << "exited with " << WEXITSTATUS(status) << endl;
+                        break;
+                    }
+                    else if (WIFSIGNALED(status)) {
+                        cout << "killed by signal " << WTERMSIG(status) << endl;
+                        break;
+                    }
+                    struct user_regs_struct regs;
+                    ptrace(PTRACE_GETREGS , pid , nullptr , &regs);
+                    cout << regs.orig_rax << endl;
                 }
-                else if (WIFSIGNALED(status)) {
-                    cout << "killed by signal " << WTERMSIG(status) << endl;
-                }
-
     }
 }
