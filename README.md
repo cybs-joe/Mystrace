@@ -79,7 +79,7 @@ The generated file is committed, so you only need to rerun this to pick up new s
 - [x] Trace system calls with `PTRACE_SYSCALL`
 - [x] Print one line per call with its return value
 - [x] Show system call names
-- [ ] Decode arguments: integers, file descriptors, string paths (`PTRACE_PEEKDATA`), flags
+- [x] Decode arguments: integers, file descriptors, string paths (`PTRACE_PEEKDATA`), flags
 - [ ] Show error names, such as `-1 ENOENT (No such file or directory)`
 - [ ] Handle signal stops correctly (`PTRACE_O_TRACESYSGOOD`)
 - [ ] `-o file` to write the trace to a file, `-c` for a summary table
