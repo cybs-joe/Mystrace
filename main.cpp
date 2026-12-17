@@ -1,4 +1,7 @@
 #include <cstdio>
+#include <cstring>
+#include <ios>
+#include <sched.h>
 #include <string>
 #include <sys/ptrace.h>
 #include <sys/wait.h>
@@ -17,6 +20,25 @@ string sys(long syscall_num){
     else{
         return it -> second;
     }
+}
+
+string read_string(pid_t pid , unsigned long address){
+    string result;
+    char bytes[8];
+    while (result.size() < 4096 ) {
+        long word = ptrace(PTRACE_PEEKDATA , pid , address , nullptr);
+        memcpy(bytes,&word,8);
+        for(int i = 0 ; i < 8 ; i++ ){
+            if (bytes[i] == '\0'){
+                return result;
+            }
+            else{
+                result += bytes[i];
+            }
+        }
+        address += 8;
+    }
+    return  result;
 }
 
 int main(int argc , char* argv[]){
@@ -63,10 +85,27 @@ int main(int argc , char* argv[]){
                     struct user_regs_struct regs;
                     ptrace(PTRACE_GETREGS , pid , nullptr , &regs);
                     if(!in_syscall){
-                        cout << sys(regs.orig_rax);
+                        cout << sys(regs.orig_rax) << "(";  
+
+                        if(sys(regs.orig_rax) == "openat"){
+                            cout << "0x" << hex << regs.rdi;
+                            cout << ", \"" << read_string(pid, regs.rsi) << "\"";
+                            cout << ", 0x" <<  regs.rdx;
+                            cout << ")";
+
                     }
+                    else{
+                        cout << "0x" << hex <<regs.rdi;
+                        cout << ", 0x" << hex << regs.rsi;
+                        cout << ", 0x" << hex << regs.rdx;
+                        cout << ", 0x" << hex << regs.r10;
+                        cout << ", 0x" << hex << regs.r8;
+                        cout << ", 0x" << hex << regs.r9;
+                        cout << ")";
+                    }
+                }
                     else {
-                        cout << " = " << long(regs.rax) << endl;
+                        cout << " = " << dec << long(regs.rax) << endl;
                     }
                     in_syscall = !in_syscall;
                 }
