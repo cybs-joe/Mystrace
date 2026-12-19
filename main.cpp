@@ -1,14 +1,12 @@
 #include <cstdio>
 #include <cstring>
-#include <ios>
-#include <sched.h>
 #include <string>
 #include <sys/ptrace.h>
 #include <sys/wait.h>
 #include <sys/user.h>
 #include <unistd.h>
 #include <iostream>
-#include "syscall.h"
+#include <unordered_map>
 #include "syscall_names.h"
 using namespace std;
 
@@ -40,6 +38,25 @@ string read_string(pid_t pid , unsigned long address){
     }
     return  result;
 }
+
+struct ArgsInfo{
+
+    int nargs;
+    string types;
+};
+static const unordered_map<string , ArgsInfo> ARG_TYPES = {
+    {"openat",      {3, "xsx"}},
+    {"access",      {2, "sx"}},
+    {"newfstatat",  {4, "xsxx"}},
+    {"close",       {1, "x"}},
+    {"read" ,       {3, "xxx"}},
+    {"write",       {3, "xxx"}},
+    {"fstat",       {2, "xx"}},
+    {"brk",         {1, "x"}},
+    {"execve",      {3, "sxx"}},
+    {"mmap",        {6, "xxxxxx"}}
+    
+};
 
 int main(int argc , char* argv[]){
     if (argc < 2){
@@ -84,25 +101,32 @@ int main(int argc , char* argv[]){
                     }
                     struct user_regs_struct regs;
                     ptrace(PTRACE_GETREGS , pid , nullptr , &regs);
+
                     if(!in_syscall){
-                        cout << sys(regs.orig_rax) << "(";  
+                        cout << sys(regs.orig_rax) << "(";
 
-                        if(sys(regs.orig_rax) == "openat"){
-                            cout << "0x" << hex << regs.rdi;
-                            cout << ", \"" << read_string(pid, regs.rsi) << "\"";
-                            cout << ", 0x" <<  regs.rdx;
-                            cout << ")";
+                        unsigned long args[6] = {regs.rdi, regs.rsi, regs.rdx, regs.r10, regs.r8, regs.r9};
 
-                    }
-                    else{
-                        cout << "0x" << hex <<regs.rdi;
-                        cout << ", 0x" << hex << regs.rsi;
-                        cout << ", 0x" << hex << regs.rdx;
-                        cout << ", 0x" << hex << regs.r10;
-                        cout << ", 0x" << hex << regs.r8;
-                        cout << ", 0x" << hex << regs.r9;
+                        int n=6;
+                        string types = "xxxxxx";
+                        auto it = ARG_TYPES.find(sys(regs.orig_rax));
+                        if(it != ARG_TYPES.end()){
+                           n = it->second.nargs;
+                           types = it->second.types;
+                        }
+                        for(int i = 0 ; i<n;i++){
+                            if(i>0){
+                                cout << ", ";
+                            }
+                            if(types[i]=='s'){
+                                cout <<"\"" <<  read_string( pid,  args[i]) << "\"";
+                            }
+                            else{
+                                cout << "0x" << hex << args[i];
+                            }
+                        }
                         cout << ")";
-                    }
+
                 }
                     else {
                         cout << " = " << dec << long(regs.rax) << endl;
