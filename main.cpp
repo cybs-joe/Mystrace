@@ -8,6 +8,7 @@
 #include <iostream>
 #include <unordered_map>
 #include "syscall_names.h"
+#include "errno_names.h"
 using namespace std;
 
 string sys(long syscall_num){
@@ -16,6 +17,16 @@ string sys(long syscall_num){
         return to_string(syscall_num);
     }
     else{
+        return it -> second;
+    }
+}
+
+string err(long num){
+    auto it = ERRNO_NAMES.find(num);
+    if(it == ERRNO_NAMES.end()){
+        return to_string(num);
+    }
+    else {
         return it -> second;
     }
 }
@@ -129,7 +140,15 @@ int main(int argc , char* argv[]){
 
                 }
                     else {
-                        cout << " = " << dec << long(regs.rax) << endl;
+                        long ret = long(regs.rax);
+                        cout << " = " << dec ;
+                        if(ret >= -4095 && ret<=-1){
+                            cout << "-1 " << err(-ret) << " (" << strerror(-ret) << ")";
+                        }
+                        else {
+                            cout << ret;
+                        }
+                        cout << endl;
                     }
                     in_syscall = !in_syscall;
                 }
