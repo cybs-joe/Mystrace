@@ -1,3 +1,5 @@
+#include <cctype>
+#include <fcntl.h>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -50,19 +52,94 @@ string read_string(pid_t pid , unsigned long address){
     return  result;
 }
 
+string read_buffer(pid_t pid, unsigned long addr, size_t len) {
+    string result;
+    size_t limit = min(len, (size_t)32);       // like strace: show max 32 bytes
+    while (result.size() < limit) {
+        long word = ptrace(PTRACE_PEEKDATA, pid, addr, nullptr);
+        char bytes[8];
+        memcpy(bytes, &word, 8);
+        for (int i = 0; i < 8 && result.size() < limit; i++) {
+            if(bytes[i] == '\n'){
+                result += "\\n";
+            }
+            else if(bytes[i]== '\t'){
+                result += "\\t";
+            }
+            else if (bytes[i]=='"') {
+                result += "\\\"";
+            }
+            else if (!isprint(bytes[i])) {
+                result += '.';
+            }
+            else{
+                result += bytes[i];
+            }
+        }
+        addr += 8;
+    }
+    if(len > limit){
+        result += "........";
+    }
+    return result;
+}
+
+
+string open_flags(unsigned long flags){
+    string result;
+    int mode = flags & O_ACCMODE;
+    if(mode == O_RDONLY){
+        result = "O_RDONLY";
+    }
+    else if(mode == O_WRONLY){
+        result = "O_WRONLY";
+    }
+    else if (mode == O_RDWR) {
+        result = "O_RDWR";
+    }
+
+    if(flags & O_CLOEXEC){
+        result += "|O_CLOEXEC";
+    }
+    if(flags & O_CREAT){
+        result += "|O_CREAT";
+
+    } 
+    if(flags & O_EXCL){
+        result += "|O_EXCL";
+
+    } 
+    if(flags & O_TRUNC){
+        result += "|O_TRUNC";
+
+    } 
+    if(flags & O_APPEND){
+        result += "|O_APPEND";
+        
+    } 
+    if(flags & O_NONBLOCK){
+        result += "|O_NONBLOCK";
+    }
+    if(flags & O_DIRECTORY){
+        result += "|O_DIRECTORY";
+    }
+
+    return result;
+
+}
 struct ArgsInfo{
 
     int nargs;
     string types;
 };
 static const unordered_map<string , ArgsInfo> ARG_TYPES = {
-    {"openat",      {3, "xsx"}},
+    {"openat",      {3, "fso"}},
     {"access",      {2, "sx"}},
-    {"newfstatat",  {4, "xsxx"}},
-    {"close",       {1, "x"}},
-    {"read" ,       {3, "xxx"}},
-    {"write",       {3, "xxx"}},
-    {"fstat",       {2, "xx"}},
+    {"newfstatat",  {4, "fsxx"}},
+    {"close",       {1, "d"}},
+    {"read" ,       {3, "dxd"}},
+    {"write",       {3, "dbd"}},
+    {"fstat",       {2, "dx"}},
     {"brk",         {1, "x"}},
     {"execve",      {3, "sxx"}},
     {"mmap",        {6, "xxxxxx"}}
@@ -131,6 +208,24 @@ int main(int argc , char* argv[]){
                             }
                             if(types[i]=='s'){
                                 cout <<"\"" <<  read_string( pid,  args[i]) << "\"";
+                            }
+                            else if (types[i] == 'b') {
+                                cout << "\"" << read_buffer( pid, args[i], args[i+1]) << "\"";
+                            }
+                            else if (types[i] == 'd') {
+                                cout << dec << (long)args[i];                        
+                            }
+                            else if (types[i] == 'f') {
+                                int fd = (int)args[i];
+                                if (fd == AT_FDCWD) {
+                                    cout << "AT_FDCWD";
+                                }
+                                else {
+                                 cout << dec << (long)args[i];
+                                }
+                            }
+                            else if (types[i] == 'o') {
+                                cout << open_flags(args[i]);
                             }
                             else{
                                 cout << "0x" << hex << args[i];
