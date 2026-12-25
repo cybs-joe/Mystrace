@@ -177,11 +177,10 @@ int main(int argc , char* argv[]){
                 //this is a quick note I understood mid project
                 ptrace(PTRACE_SETOPTIONS , pid , nullptr , (void*) (long) PTRACE_O_TRACESYSGOOD);
                 bool in_syscall = false;
-                int pending_sig = 0;
+                ptrace(PTRACE_SYSCALL, pid, nullptr, nullptr);
                 while (true) {
-                    ptrace(PTRACE_SYSCALL , pid , nullptr , (void*) (long) pending_sig);
-                    pending_sig = 0;
-                    waitpid(pid, &status, 0);
+                    int sig = 0;
+                    pid_t p = waitpid(pid, &status, 0);
                 
                     if (WIFEXITED(status)) {
                         if(in_syscall == true){
@@ -196,12 +195,12 @@ int main(int argc , char* argv[]){
                     }
 
                     if(WSTOPSIG(status) != (SIGTRAP | 0X80)){
-                        pending_sig = WSTOPSIG(status);
-                        cout << "--- " <<  strsignal(pending_sig) << " ---" << endl;
-                        continue;
+                        sig = WSTOPSIG(status);
+                        cout << "--- " <<  strsignal(sig) << " ---" << endl;
                     }
+                    else{
                     struct user_regs_struct regs;
-                    ptrace(PTRACE_GETREGS , pid , nullptr , &regs);
+                    ptrace(PTRACE_GETREGS , p , nullptr , &regs);
 
                     if(!in_syscall){
                         cout << sys(regs.orig_rax) << "(";
@@ -220,10 +219,10 @@ int main(int argc , char* argv[]){
                                 cout << ", ";
                             }
                             if(types[i]=='s'){
-                                cout <<"\"" <<  read_string( pid,  args[i]) << "\"";
+                                cout <<"\"" <<  read_string( p,  args[i]) << "\"";
                             }
                             else if (types[i] == 'b') {
-                                cout << "\"" << read_buffer( pid, args[i], args[i+1]) << "\"";
+                                cout << "\"" << read_buffer( p, args[i], args[i+1]) << "\"";
                             }
                             else if (types[i] == 'd') {
                                 cout << dec << (long)args[i];                        
@@ -259,6 +258,8 @@ int main(int argc , char* argv[]){
                         cout << endl;
                     }
                     in_syscall = !in_syscall;
+                }
+                ptrace(PTRACE_SYSCALL, p, nullptr, (void*)(long)sig);
                 }
     }
 }
