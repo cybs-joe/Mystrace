@@ -1,5 +1,6 @@
 #include <cctype>
 #include <csignal>
+#include <map>
 #include <cstdlib>
 #include <fcntl.h>
 #include <cstdio>
@@ -173,36 +174,55 @@ int main(int argc , char* argv[]){
                         return 0;
                     }
                 }
-                //casting was done here due to undefined behavior in c++ , (void*) for exact type that gblic reads and (long) for widen from 4 byte to 8
-                //this is a quick note I understood mid project
-                ptrace(PTRACE_SETOPTIONS , pid , nullptr , (void*) (long) PTRACE_O_TRACESYSGOOD);
-                bool in_syscall = false;
-                ptrace(PTRACE_SYSCALL, pid, nullptr, nullptr);
-                while (true) {
-                    int sig = 0;
-                    pid_t p = waitpid(pid, &status, 0);
                 
-                    if (WIFEXITED(status)) {
-                        if(in_syscall == true){
-                            cout << " = ?" << endl; 
-                        }
-                        cout << "exited with " << WEXITSTATUS(status) << endl;
-                        break;
-                    }
-                    else if (WIFSIGNALED(status)) {
-                        cout << "killed by signal " << WTERMSIG(status) << endl;
+                long ptrace_options = PTRACE_O_TRACESYSGOOD | PTRACE_O_TRACEFORK | PTRACE_O_TRACEVFORK | PTRACE_O_TRACECLONE | PTRACE_O_TRACEEXEC;
+                ptrace(PTRACE_SETOPTIONS , pid , nullptr , (void*) ptrace_options);
+                map<pid_t, bool> in_syscall;          
+                in_syscall[pid] = false;
+                ptrace(PTRACE_SYSCALL, pid, nullptr, nullptr);
+                while (!in_syscall.empty()) {
+                    int sig = 0;
+                    pid_t p = waitpid(-1, &status, __WALL);
+
+                    if (p ==-1) {
                         break;
                     }
 
-                    if(WSTOPSIG(status) != (SIGTRAP | 0X80)){
-                        sig = WSTOPSIG(status);
-                        cout << "--- " <<  strsignal(sig) << " ---" << endl;
+                    if (WIFEXITED(status) || WIFSIGNALED(status)) {
+                        if (in_syscall[p]) {
+                            cout << " = ?" << endl;
+                        }
+                        cout << dec << "[pid " << p << "] ";
+                        if (WIFEXITED(status)) {
+                            cout << "exited with " << WEXITSTATUS(status) << endl;
+                        } else {
+                            cout << "killed by signal " << WTERMSIG(status) << endl;
+                        }
+                        in_syscall.erase(p);
+                        continue;
+                    }
+
+                    if (in_syscall.find(p) == in_syscall.end()) {
+                        in_syscall[p] = false;
+                        if (WSTOPSIG(status) == SIGSTOP) {
+                            ptrace(PTRACE_SYSCALL, p, nullptr, nullptr);
+                            continue;
+                        }
+                    }
+
+                    int s = WSTOPSIG(status);
+                    if (s == SIGTRAP && (status >> 16) != 0) {
+                        
+                    }
+                    else if (s != (SIGTRAP | 0x80)) {
+                        sig = s;      
+                        cout << "--- " << strsignal(sig) << " ---" << endl;
                     }
                     else{
                     struct user_regs_struct regs;
                     ptrace(PTRACE_GETREGS , p , nullptr , &regs);
 
-                    if(!in_syscall){
+                    if(!in_syscall[p]){
                         cout << sys(regs.orig_rax) << "(";
 
                         unsigned long args[6] = {regs.rdi, regs.rsi, regs.rdx, regs.r10, regs.r8, regs.r9};
@@ -257,7 +277,7 @@ int main(int argc , char* argv[]){
                         }
                         cout << endl;
                     }
-                    in_syscall = !in_syscall;
+                    in_syscall[p] = !in_syscall[p];
                 }
                 ptrace(PTRACE_SYSCALL, p, nullptr, (void*)(long)sig);
                 }
