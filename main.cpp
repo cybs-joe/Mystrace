@@ -1,4 +1,6 @@
 #include <cctype>
+#include <csignal>
+#include <cstdlib>
 #include <fcntl.h>
 #include <cstdio>
 #include <cstring>
@@ -171,9 +173,14 @@ int main(int argc , char* argv[]){
                         return 0;
                     }
                 }
+                //casting was done here due to undefined behavior in c++ , (void*) for exact type that gblic reads and (long) for widen from 4 byte to 8
+                //this is a quick note I understood mid project
+                ptrace(PTRACE_SETOPTIONS , pid , nullptr , (void*) (long) PTRACE_O_TRACESYSGOOD);
                 bool in_syscall = false;
+                int pending_sig = 0;
                 while (true) {
-                    ptrace(PTRACE_SYSCALL , pid , nullptr , nullptr);
+                    ptrace(PTRACE_SYSCALL , pid , nullptr , (void*) (long) pending_sig);
+                    pending_sig = 0;
                     waitpid(pid, &status, 0);
                 
                     if (WIFEXITED(status)) {
@@ -186,6 +193,12 @@ int main(int argc , char* argv[]){
                     else if (WIFSIGNALED(status)) {
                         cout << "killed by signal " << WTERMSIG(status) << endl;
                         break;
+                    }
+
+                    if(WSTOPSIG(status) != (SIGTRAP | 0X80)){
+                        pending_sig = WSTOPSIG(status);
+                        cout << "--- " <<  strsignal(pending_sig) << " ---" << endl;
+                        continue;
                     }
                     struct user_regs_struct regs;
                     ptrace(PTRACE_GETREGS , pid , nullptr , &regs);
